@@ -8,13 +8,14 @@
  */
 
 const fs = require("fs");
+const { validateForbidden } = require("./forbidden");
 
 const DEFAULT_THRESHOLDS = { warn: 500, review: 700, max: 1000 };
 const LOCKFILE_CANDIDATES = ["pnpm-lock.yaml", "package-lock.json", "yarn.lock"];
 
 /** An empty-but-well-formed config, used when a ref has no config file. */
 function emptyConfig() {
-  return { thresholds: {}, exclude: [], generated: [], reviewed: {}, baseline: {} };
+  return { thresholds: {}, exclude: [], generated: [], reviewed: {}, baseline: {}, forbidden: [] };
 }
 
 /**
@@ -30,6 +31,8 @@ function normalizeConfig(raw) {
     generated: Array.isArray(cfg.generated) ? cfg.generated : [],
     reviewed: cfg.reviewed && typeof cfg.reviewed === "object" ? cfg.reviewed : {},
     baseline: cfg.baseline && typeof cfg.baseline === "object" ? cfg.baseline : {},
+    // Kept as given (not coerced to []) so a malformed value is reported, not ignored.
+    forbidden: cfg.forbidden === undefined ? [] : cfg.forbidden,
   };
 }
 
@@ -127,6 +130,9 @@ function validateConfigShape(cfg, trackedFilesSet, configLabel) {
       errors.push(`${label}: baseline["${entryPath}"] does not exist (not a tracked file)`);
     }
   }
+
+  // --- forbidden ----------------------------------------------------------
+  errors.push(...validateForbidden(cfg.forbidden, label));
 
   return errors;
 }

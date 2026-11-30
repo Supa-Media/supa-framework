@@ -11,7 +11,8 @@
  *
  * Usage:
  *   supa-architecture-check [--config PATH] [--base REF] [--report]
- *                            [--json] [--allow-generated-change] [--init]
+ *                            [--json] [--allow-generated-change]
+ *                            [--allow-forbidden-change] [--init]
  */
 
 const path = require("path");
@@ -30,6 +31,7 @@ const {
 } = require("./config");
 const { scanRepo } = require("./scan");
 const { evaluateRules, configErrorFindings } = require("./rules");
+const { evaluateForbidden, evaluateBaseForbiddenDiff } = require("./forbidden");
 const { printFindings, printReport } = require("./report");
 const { countLines } = require("./lines");
 
@@ -42,6 +44,7 @@ function parseArgs(argv) {
     report: false,
     json: false,
     allowGeneratedChange: false,
+    allowForbiddenChange: false,
     init: false,
     help: false,
   };
@@ -62,6 +65,9 @@ function parseArgs(argv) {
         break;
       case "--allow-generated-change":
         opts.allowGeneratedChange = true;
+        break;
+      case "--allow-forbidden-change":
+        opts.allowForbiddenChange = true;
         break;
       case "--init":
         opts.init = true;
@@ -87,6 +93,7 @@ Options:
   --report                  Print line-count statistics instead of (in addition to) rule checking
   --json                    Machine-readable output
   --allow-generated-change  Permit a new "generated" entry or "exclude" pattern vs --base (never pass this in CI)
+  --allow-forbidden-change  Permit removing or changing a "forbidden" entry vs --base (never pass this in CI)
   --init                    Write a starter architecture.config.json and exit
   -h, --help                Show this help message
 `);
@@ -131,7 +138,8 @@ function main() {
     process.exit(2);
   }
 
-  const configErrors = validateConfigShape(cfg, trackedSet, path.relative(cwd, configPath) || CONFIG_BASENAME);
+  const configRelPath = path.relative(cwd, configPath) || CONFIG_BASENAME;
+  const configErrors = validateConfigShape(cfg, trackedSet, configRelPath);
   const thresholds = resolveThresholds(cfg);
 
   const { files } = scanRepo(cwd, trackedFiles, cfg);
@@ -150,6 +158,14 @@ function main() {
   const findings = [
     ...configErrorFindings(configErrors),
     ...evaluateRules({ cfg, thresholds, files, base }),
+    ...evaluateForbidden({ forbidden: cfg.forbidden, cwd, trackedFiles, configRelPath }),
+    ...(base && !base.bootstrap
+      ? evaluateBaseForbiddenDiff({
+          forbidden: cfg.forbidden,
+          baseForbidden: base.cfg.forbidden,
+          allowForbiddenChange: opts.allowForbiddenChange,
+        })
+      : []),
   ];
 
   // --report prints line-count statistics instead of the findings list.

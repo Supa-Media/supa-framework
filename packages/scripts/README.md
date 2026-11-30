@@ -195,7 +195,11 @@ file, counts physical lines, and enforces the thresholds in
     { "path": "pnpm-lock.yaml", "reason": "Package manager lockfile.", "command": "pnpm install" }
   ],
   "reviewed": { "path/to/file.ts": "Why this cohesive module earns 700-1000 lines" },
-  "baseline": { "apps/x/big.ts": 14515 }
+  "baseline": { "apps/x/big.ts": 14515 },
+  "forbidden": [
+    { "reason": "Legacy code lives in its own repository.", "paths": ["legacy/**"] },
+    { "reason": "Nothing here names the legacy code.", "content": "legacy/|@acme/legacy\\b", "except": ["docs/history.md"] }
+  ]
 }
 ```
 
@@ -206,6 +210,7 @@ file, counts physical lines, and enforces the thresholds in
 | `generated` | Exact paths (no globs) fully exempt from every size/line-length check — lockfiles, bundles, anything machine-written. Each entry needs a non-empty `reason` and `command`. |
 | `reviewed` | A file between `review` and... well, above `review` at all, with a stated reason it's one cohesive thing. Stale once the file drops back to `<= review`. |
 | `baseline` | The one-way ratchet for legacy debt: a file over `max` may exist only if `baseline[path]` is >= its current line count. It can only be lowered (never removed by inflating the number) and, under `--base`, it can never gain a new key — see below. |
+| `forbidden` | What the repository has decided must never be in it again. Each entry has a `reason` and `paths` (globs: no tracked file may match), `content` (a JavaScript regular expression tested line by line: no matching line may appear), or both. `in` limits where `content` is checked, and `except` exempts files. `exclude` does not apply, and the config file itself is never checked for text. Under `--base`, removing or changing an entry needs `--allow-forbidden-change`; adding one needs nothing. |
 
 Line counts match `wc -l` (the count of `\n` bytes) for a file that ends in a
 newline; a file whose last line has no trailing newline still counts that
@@ -238,6 +243,10 @@ supa-architecture-check --init               # write a starter config: default
                                               # entry for every file already
                                               # over `max` — for adopting the
                                               # tool in an existing repo
+supa-architecture-check --allow-forbidden-change --base origin/main
+                                              # the same, for a deliberate PR that
+                                              # removes or loosens a `forbidden`
+                                              # entry — never pass this in CI
 supa-architecture-check --allow-generated-change --base origin/main
                                               # the one escape hatch, and only
                                               # for a deliberate PR that adds a
