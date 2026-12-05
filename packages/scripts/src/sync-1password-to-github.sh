@@ -147,13 +147,16 @@ fi
 if [ "$SYNC_ALL" = true ]; then
   ENVIRONMENTS=("staging" "production")
 elif [ -n "$ENVIRONMENT" ]; then
-  if [ "$ENVIRONMENT" != "staging" ] && [ "$ENVIRONMENT" != "production" ]; then
-    echo "Error: --environment must be 'staging' or 'production' (got '$ENVIRONMENT')" >&2
+  # preview: an app's per-pull-request preview environment, read from each
+  # item's `preview` field like the other two. --all stays staging and
+  # production, so a preview is only ever synced when named.
+  if [ "$ENVIRONMENT" != "staging" ] && [ "$ENVIRONMENT" != "production" ] && [ "$ENVIRONMENT" != "preview" ]; then
+    echo "Error: --environment must be staging, production or preview (got '$ENVIRONMENT')" >&2
     exit 1
   fi
   ENVIRONMENTS=("$ENVIRONMENT")
 else
-  echo "Error: specify --environment <staging|production> or --all" >&2
+  echo "Error: specify --environment <staging|production|preview> or --all" >&2
   echo "Run with --help for usage." >&2
   exit 1
 fi

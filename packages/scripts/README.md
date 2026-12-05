@@ -36,8 +36,8 @@ matching **GitHub Environment secret** (`staging` / `production`).
 ```
 --vault NAME          1Password vault           (or OP_VAULT)
 --allowlist PATH      allowlist JSON file       (or SUPA_SECRETS_ALLOWLIST)
---environment NAME    staging | production      (-e)
---all                 both environments
+--environment NAME    staging | production | preview  (-e)
+--all                 staging and production (never preview)
 --dry-run             print the plan, change nothing
 --prune               also delete secrets the vault lacks (off by default)
 ```

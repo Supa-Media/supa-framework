@@ -285,3 +285,31 @@ test("aborts with zero writes when GitHub's secret list cannot be read", () => {
   assert.deepEqual(readLog(stateDir, "gh-calls.log"), []);
   assert.match(result.stdout, /could not list GitHub secrets/);
 });
+
+test("syncs the preview environment from each item's preview field", () => {
+  const { dir, stateDir } = makeSandbox();
+  const allowlist = writeAllowlist(dir, { required: ["PREVIEW_KEY"], optional: [] });
+  setOpMode(stateDir, "PREVIEW_KEY", "ok", "preview-value");
+
+  const result = runSync(stateDir, [
+    "--vault", "TestVault",
+    "--allowlist", allowlist,
+    "--environment", "preview",
+  ]);
+
+  assert.equal(result.status, 0, `expected exit 0, got ${result.status}\n${result.stdout}\n${result.stderr}`);
+  const opCalls = readLog(stateDir, "op-calls.log");
+  assert.ok(opCalls.some((l) => l === "read PREVIEW_KEY preview"), `expected a read of the preview field, saw ${opCalls.join(" | ")}`);
+  const ghCalls = readLog(stateDir, "gh-calls.log");
+  assert.ok(ghCalls.some((l) => l.includes("PREVIEW_KEY") && l.includes("preview")), `expected a write to the preview environment, saw ${ghCalls.join(" | ")}`);
+});
+
+test("refuses an environment it does not know, before touching op or gh", () => {
+  const { dir, stateDir } = makeSandbox();
+  const allowlist = writeAllowlist(dir, { required: ["ANY_KEY"], optional: [] });
+  const result = runSync(stateDir, ["--vault", "TestVault", "--allowlist", allowlist, "--environment", "prod"]);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /staging, production or preview/);
+  assert.deepEqual(readLog(stateDir, "op-calls.log"), []);
+  assert.deepEqual(readLog(stateDir, "gh-calls.log"), []);
+});
