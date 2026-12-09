@@ -42,7 +42,7 @@ test("the code check fails closed without a ctx or when the hook throws", async 
 });
 
 /** A db that holds one user, and records inserts. */
-function fakeCtx(existing: { _id: string; email?: string; phone?: string } | null) {
+function fakeCtx(existing: { _id: string; email?: string; phone?: string; emailVerificationTime?: number } | null) {
   const inserted: unknown[] = [];
   const patches: Record<string, unknown>[] = [];
   const db = {
@@ -58,7 +58,8 @@ function fakeCtx(existing: { _id: string; email?: string; phone?: string } | nul
       filter: (f: (q: unknown) => unknown) => {
         let wanted: unknown;
         f({ eq: (_: unknown, v: unknown) => ((wanted = v), true), field: (n: string) => n });
-        return { first: async () => (existing && existing.email === wanted ? existing : null) };
+        const hit = existing && existing.email === wanted ? existing : null;
+        return { first: async () => hit, collect: async () => (hit ? [hit] : []) };
       },
     }),
   };
@@ -84,7 +85,7 @@ test("a stranger is refused a new account and nothing is written", async () => {
 });
 
 test("a returning account is never asked", async () => {
-  const { ctx: c } = fakeCtx({ _id: "u1", email: "old@example.com" });
+  const { ctx: c } = fakeCtx({ _id: "u1", email: "old@example.com", emailVerificationTime: 1 });
   const id = await userCallback(refuseAll)(c, {
     existingUserId: "u1" as never,
     type: "email",
@@ -95,7 +96,7 @@ test("a returning account is never asked", async () => {
 });
 
 test("a new sign-in method for an existing user's email links instead of asking", async () => {
-  const { ctx: c } = fakeCtx({ _id: "u1", email: "old@example.com" });
+  const { ctx: c } = fakeCtx({ _id: "u1", email: "old@example.com", emailVerificationTime: 1 });
   const id = await userCallback(refuseAll)(c, {
     existingUserId: null,
     type: "email",
@@ -146,7 +147,7 @@ test("onUserCreated never runs for a returning account, a linked one, or a refus
   const onUserCreated = async (_: unknown, created: unknown) => {
     calls.push(created);
   };
-  const returning = fakeCtx({ _id: "u1", email: "old@example.com" });
+  const returning = fakeCtx({ _id: "u1", email: "old@example.com", emailVerificationTime: 1 });
   await userCallback(undefined, onUserCreated)(returning.ctx, {
     existingUserId: "u1" as never,
     type: "email",
