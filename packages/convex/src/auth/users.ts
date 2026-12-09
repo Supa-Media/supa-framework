@@ -15,6 +15,9 @@ import type { convexAuth } from "@convex-dev/auth/server";
 
 import { assertMayCreateUser, type SupaAuthAdmission } from "./admission";
 
+/** Said when two users hold one confirmed address: nobody is signed in to either. */
+export const AMBIGUOUS_EMAIL_MESSAGE = "That email belongs to more than one account. Contact support to sort it out.";
+
 /** See `SupaAuthConfig.findUserByEmail`. */
 export type SupaAuthFindUserByEmail = (
   ctx: GenericMutationCtx<AnyDataModel>,
@@ -56,8 +59,14 @@ export function userCallback(
         // work and a home email), and the address on the user row is the one
         // they chose for mail, not whichever they signed in with last.
         if (profile.phone && !existingUser.phone) updateData.phone = profile.phone;
-        if (profile.email && !existingUser.email) updateData.email = profile.email;
-        if (profile.name) updateData.name = profile.name;
+        // An address goes on the row only when this sign-in proved it: a
+        // provider's unverified claim is not the person's mailbox.
+        const emailProved = type === "email" || type === "verification" || profile.emailVerified === true;
+        if (profile.email && !existingUser.email && emailProved) updateData.email = profile.email;
+        // A name fills a gap and never replaces one. The person may have typed
+        // their own, and a provider's display name must not undo it on every
+        // sign-in.
+        if (profile.name && !existingUser.name) updateData.name = profile.name;
 
         if (Object.keys(updateData).length > 0) {
           await ctx.db.patch(existingUserId, updateData);
@@ -92,11 +101,18 @@ export function userCallback(
         await ctx.db.patch(attached, { emailVerificationTime: Date.now() });
         return attached;
       }
-      const existingUser = await ctx.db
-        .query("users")
-        .filter((q) => q.eq(q.field("email"), email))
-        .first();
+      // Only a confirmed address links, and only when exactly one user holds
+      // it. An unconfirmed address on a row was never proven by its owner, and
+      // two rows holding one address is a question for a person, not .first().
+      const holders = (
+        await ctx.db
+          .query("users")
+          .filter((q) => q.eq(q.field("email"), email))
+          .collect()
+      ).filter((user) => typeof user.emailVerificationTime === "number");
 
+      if (holders.length > 1) throw new Error(AMBIGUOUS_EMAIL_MESSAGE);
+      const existingUser = holders[0];
       if (existingUser) {
         await ctx.db.patch(existingUser._id, {
           emailVerificationTime: Date.now(),
